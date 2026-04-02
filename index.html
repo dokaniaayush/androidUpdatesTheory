@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Mastering App Update Strategies in Android</title>
+<meta name="description" content="Auto Update, Force Update, Soft Update, and Remote/Backend Updates — demystified for Android developers who build at scale."/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #0f0f0f;
+    --surface: #181818;
+    --surface2: #222222;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.14);
+    --text: #e8e6e1;
+    --muted: #888680;
+    --hint: #555350;
+    --accent: #a78bfa;
+    --accent-dim: #1e1a2e;
+    --green: #34d399;
+    --green-dim: #0d2620;
+    --coral: #fb923c;
+    --coral-dim: #2a1608;
+    --blue: #60a5fa;
+    --blue-dim: #0d1f33;
+    --amber: #fbbf24;
+    --amber-dim: #261d08;
+    --red: #f87171;
+    --red-dim: #2a1010;
+    --teal: #2dd4bf;
+    --teal-dim: #0d2421;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 17px;
+    line-height: 1.8;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Progress bar */
+  #progress {
+    position: fixed;
+    top: 0; left: 0;
+    height: 2px;
+    background: var(--accent);
+    width: 0%;
+    z-index: 100;
+    transition: width 0.1s linear;
+  }
+
+  /* Nav */
+  nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2rem;
+    height: 56px;
+    background: rgba(15,15,15,0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 0.5px solid var(--border);
+  }
+
+  .nav-logo {
+    font-family: 'Lora', serif;
+    font-size: 15px;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+  }
+
+  .nav-tags {
+    display: flex;
+    gap: 8px;
+  }
+
+  .nav-tag {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border-radius: 100px;
+    border: 0.5px solid var(--border2);
+    color: var(--muted);
+  }
+
+  .nav-tag.kotlin { border-color: rgba(167,139,250,0.4); color: var(--accent); }
+  .nav-tag.android { border-color: rgba(52,211,153,0.4); color: var(--green); }
+
+  /* Hero */
+  .hero {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 120px 2rem 60px;
+    border-bottom: 0.5px solid var(--border);
+  }
+
+  .tag-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 1.5rem;
+    opacity: 0;
+    animation: fadeUp 0.6s ease 0.1s forwards;
+  }
+
+  .tag {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 4px 12px;
+    border-radius: 100px;
+  }
+
+  .tag.kotlin { background: rgba(167,139,250,0.12); color: var(--accent); border: 0.5px solid rgba(167,139,250,0.3); }
+  .tag.android { background: rgba(52,211,153,0.1); color: var(--green); border: 0.5px solid rgba(52,211,153,0.3); }
+  .tag.arch { background: rgba(45,212,191,0.1); color: var(--teal); border: 0.5px solid rgba(45,212,191,0.3); }
+
+  h1 {
+    font-family: 'Lora', serif;
+    font-size: clamp(28px, 5vw, 44px);
+    font-weight: 600;
+    line-height: 1.2;
+    color: #f0ede8;
+    margin-bottom: 1.1rem;
+    opacity: 0;
+    animation: fadeUp 0.6s ease 0.2s forwards;
+  }
+
+  .subtitle {
+    font-size: 19px;
+    font-weight: 300;
+    color: var(--muted);
+    font-family: 'Lora', serif;
+    font-style: italic;
+    line-height: 1.6;
+    margin-bottom: 2rem;
+    opacity: 0;
+    animation: fadeUp 0.6s ease 0.3s forwards;
+  }
+
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 13px;
+    color: var(--muted);
+    opacity: 0;
+    animation: fadeUp 0.6s ease 0.4s forwards;
+  }
+
+  .avatar {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: rgba(167,139,250,0.15);
+    border: 0.5px solid rgba(167,139,250,0.3);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 500; color: var(--accent);
+    flex-shrink: 0;
+  }
+
+  .meta-name { font-weight: 500; color: var(--text); font-size: 14px; }
+  .meta-date { font-size: 13px; color: var(--muted); }
+  .dot { opacity: 0.3; }
+
+  /* Content */
+  .content {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 3rem 2rem 6rem;
+  }
+
+  p { margin-bottom: 1.2rem; color: var(--text); }
+
+  /* Section headings */
+  h2 {
+    font-family: 'Lora', serif;
+    font-size: 26px;
+    font-weight: 600;
+    color: #f0ede8;
+    margin: 3rem 0 0.8rem;
+    padding-top: 1rem;
+  }
+
+  h3 {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 2rem 0 0.6rem;
+  }
+
+  /* Callouts */
+  .callout {
+    border-left: 2px solid var(--accent);
+    background: var(--accent-dim);
+    padding: 14px 18px;
+    border-radius: 0 8px 8px 0;
+    margin: 1.5rem 0;
+    font-size: 15px;
+    color: #c4b5fd;
+  }
+
+  .callout.danger { border-left-color: var(--coral); background: var(--coral-dim); color: #fdba74; }
+  .callout.success { border-left-color: var(--green); background: var(--green-dim); color: #6ee7b7; }
+  .callout.amber { border-left-color: var(--amber); background: var(--amber-dim); color: #fde68a; }
+
+  .callout strong { font-weight: 500; }
+
+  /* Overview table */
+  .table-wrap {
+    overflow-x: auto;
+    margin: 1.75rem 0;
+    border-radius: 12px;
+    border: 0.5px solid var(--border2);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+
+  th {
+    background: var(--surface2);
+    padding: 11px 16px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 0.5px solid var(--border2);
+  }
+
+  td {
+    padding: 12px 16px;
+    border-bottom: 0.5px solid var(--border);
+    color: var(--text);
+    vertical-align: middle;
+  }
+
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--surface); }
+
+  .pill {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 9px;
+    border-radius: 100px;
+  }
+
+  .pill.yes { background: rgba(52,211,153,0.12); color: var(--green); border: 0.5px solid rgba(52,211,153,0.3); }
+  .pill.no { background: rgba(248,113,113,0.12); color: var(--red); border: 0.5px solid rgba(248,113,113,0.3); }
+  .pill.maybe { background: rgba(251,191,36,0.1); color: var(--amber); border: 0.5px solid rgba(251,191,36,0.3); }
+
+  /* Update cards */
+  .update-card {
+    border: 0.5px solid var(--border2);
+    border-radius: 16px;
+    margin: 2.5rem 0;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+
+  .update-card:hover { border-color: rgba(255,255,255,0.2); }
+
+  .card-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 20px;
+    border-bottom: 0.5px solid var(--border);
+    background: var(--surface);
+  }
+
+  .card-num {
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 500;
+    flex-shrink: 0;
+  }
+
+  .num-purple { background: rgba(167,139,250,0.15); color: var(--accent); }
+  .num-coral { background: rgba(251,146,60,0.15); color: var(--coral); }
+  .num-teal { background: rgba(45,212,191,0.15); color: var(--teal); }
+  .num-blue { background: rgba(96,165,250,0.15); color: var(--blue); }
+
+  .card-title { font-weight: 500; font-size: 16px; color: var(--text); }
+
+  .card-badge {
+    margin-left: auto;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 3px 10px;
+    border-radius: 100px;
+    letter-spacing: 0.04em;
+  }
+
+  .badge-passive { background: rgba(136,134,128,0.15); color: var(--muted); }
+  .badge-active { background: rgba(167,139,250,0.12); color: var(--accent); }
+  .badge-remote { background: rgba(45,212,191,0.12); color: var(--teal); }
+
+  .card-body { padding: 20px 22px; }
+
+  /* Code */
+  pre {
+    background: #111;
+    border: 0.5px solid var(--border2);
+    border-radius: 10px;
+    padding: 18px 20px;
+    overflow-x: auto;
+    margin: 1.1rem 0 1.4rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    line-height: 1.7;
+    color: #ccc;
+  }
+
+  code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+    background: var(--surface2);
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: #c4b5fd;
+  }
+
+  .kw { color: #a78bfa; }
+  .str { color: #34d399; }
+  .fn { color: #60a5fa; }
+  .cm { color: #555; font-style: italic; }
+  .num { color: #fb923c; }
+  .key { color: #fbbf24; }
+
+  /* Diff table */
+  .diff-table th { background: #111; }
+
+  /* Timeline */
+  .timeline {
+    position: relative;
+    padding-left: 32px;
+    margin: 1.75rem 0;
+  }
+
+  .timeline::before {
+    content: '';
+    position: absolute;
+    left: 8px; top: 10px; bottom: 10px;
+    width: 1px;
+    background: var(--border2);
+  }
+
+  .t-step { position: relative; margin-bottom: 1.75rem; }
+
+  .t-dot {
+    position: absolute;
+    left: -26px; top: 6px;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    border: 2px solid;
+    background: var(--bg);
+  }
+
+  .t-dot.purple { border-color: var(--accent); }
+  .t-dot.teal { border-color: var(--teal); }
+  .t-dot.coral { border-color: var(--coral); }
+  .t-dot.blue { border-color: var(--blue); }
+
+  .t-label {
+    font-size: 11px; font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 5px;
+  }
+
+  .t-label.purple { color: var(--accent); }
+  .t-label.teal { color: var(--teal); }
+  .t-label.coral { color: var(--coral); }
+  .t-label.blue { color: var(--blue); }
+
+  .t-desc { font-size: 15px; color: var(--text); }
+
+  /* Mental model */
+  .model-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin: 1.5rem 0;
+  }
+
+  .model-card {
+    border: 0.5px solid var(--border2);
+    border-radius: 12px;
+    padding: 18px 16px;
+    text-align: center;
+    background: var(--surface);
+  }
+
+  .model-layer {
+    font-size: 10px; font-weight: 500;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--hint); margin-bottom: 10px;
+  }
+
+  .model-icon {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    margin: 0 auto 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+
+  .model-title { font-size: 14px; font-weight: 500; color: var(--text); margin-bottom: 5px; }
+  .model-sub { font-size: 12px; color: var(--muted); line-height: 1.4; }
+
+  /* Pro tips */
+  .pro-tips {
+    background: var(--surface);
+    border: 0.5px solid var(--border2);
+    border-radius: 16px;
+    padding: 22px 26px;
+    margin: 2rem 0;
+  }
+
+  .pro-tips h3 { margin-top: 0; margin-bottom: 16px; }
+
+  .tip-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 12px;
+    font-size: 15px;
+    color: var(--text);
+  }
+
+  .tip-icon {
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; margin-top: 2px;
+    font-size: 11px; font-weight: 500;
+  }
+
+  .tip-icon.do { background: rgba(52,211,153,0.15); color: var(--green); }
+  .tip-icon.dont { background: rgba(248,113,113,0.15); color: var(--red); }
+
+  /* Conclusion */
+  .conclusion-box {
+    border: 0.5px solid var(--border2);
+    border-radius: 16px;
+    overflow: hidden;
+    margin: 2rem 0;
+  }
+
+  .c-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 14px 20px;
+    border-bottom: 0.5px solid var(--border);
+    font-size: 15px;
+  }
+
+  .c-row:last-child { border-bottom: none; }
+  .c-row:hover { background: var(--surface); }
+
+  .c-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    margin-top: 6px;
+  }
+
+  .c-dot.purple { background: var(--accent); }
+  .c-dot.coral { background: var(--coral); }
+  .c-dot.teal { background: var(--teal); }
+  .c-dot.blue { background: var(--blue); }
+
+  .c-term { font-weight: 500; color: var(--text); min-width: 130px; flex-shrink: 0; }
+  .c-def { color: var(--muted); }
+
+  /* Divider */
+  .divider { height: 0.5px; background: var(--border); margin: 3rem 0; }
+
+  /* Footer */
+  .blog-footer {
+    text-align: center;
+    font-family: 'Lora', serif;
+    font-style: italic;
+    font-size: 15px;
+    color: var(--hint);
+    padding: 2rem 0 1rem;
+    border-top: 0.5px solid var(--border);
+    margin-top: 3rem;
+  }
+
+  /* Lists */
+  ul { padding-left: 22px; margin-bottom: 1rem; }
+  li { margin-bottom: 7px; color: var(--text); }
+
+  /* Animations */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .fade-in {
+    opacity: 0;
+    transform: translateY(20px);
+    transition: opacity 0.5s ease, transform 0.5s ease;
+  }
+
+  .fade-in.visible { opacity: 1; transform: translateY(0); }
+
+  @media (max-width: 600px) {
+    .model-grid { grid-template-columns: 1fr; }
+    nav { padding: 0 1rem; }
+    .hero, .content { padding-left: 1.25rem; padding-right: 1.25rem; }
+    .nav-tags { display: none; }
+    h1 { font-size: 26px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="progress"></div>
+
+<nav>
+  <div class="nav-logo">Android Architecture</div>
+  <div class="nav-tags">
+    <span class="nav-tag kotlin">Kotlin</span>
+    <span class="nav-tag android">Android</span>
+  </div>
+</nav>
+
+<div class="hero">
+  <div class="tag-row">
+    <span class="tag kotlin">Kotlin</span>
+    <span class="tag android">Android</span>
+    <span class="tag arch">Architecture</span>
+  </div>
+  <h1>Mastering App Update Strategies in Android: A Production-Grade Guide</h1>
+  <p class="subtitle">Auto Update, Force Update, Soft Update, and Remote/Backend Updates — demystified for developers who build at scale.</p>
+  <div class="meta">
+    <div class="avatar">AD</div>
+    <div>
+      <div class="meta-name">Android Dev</div>
+      <div class="meta-date">April 2, 2026</div>
+    </div>
+    <span class="dot">·</span>
+    <span>12 min read</span>
+  </div>
+</div>
+
+<div class="content">
+
+  <p class="fade-in">Most Android teams casually throw around terms like <em>soft update</em> or <em>auto update</em> — but in production, these concepts are often misunderstood and dangerously conflated. That confusion leads to bad architecture decisions, broken user experiences, and costly hotfixes.</p>
+
+  <p class="fade-in">This guide cuts through the noise. We'll cover all four update mechanisms — from Play Store-controlled automation to backend-driven UI — with real Kotlin code and architecture thinking grounded in how apps like GPay and Instagram actually operate.</p>
+
+  <div class="callout fade-in"><strong>Prerequisites:</strong> Familiarity with Android development, Kotlin, and REST APIs. Some exposure to MVVM or Clean Architecture will help but isn't required.</div>
+
+  <h2 class="fade-in">The Core Problem</h2>
+  <p class="fade-in">You ship version <code>1.0</code>. Users install it. Then you fix bugs, redesign the UI, change your API contracts. The question every team eventually has to answer: <strong>how do users get those changes?</strong></p>
+  <p class="fade-in">There are four fundamentally different mechanisms, each operating at a different layer of the stack:</p>
+
+  <div class="table-wrap fade-in">
+    <table>
+      <thead><tr><th>Strategy</th><th>Controlled By</th><th>Play Store?</th><th>Immediate?</th><th>User Choice?</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Auto Update</strong></td><td>Play Store</td><td><span class="pill yes">Yes</span></td><td><span class="pill no">No</span></td><td><span class="pill no">No</span></td></tr>
+        <tr><td><strong>Force Update</strong></td><td>App + Backend</td><td><span class="pill yes">Yes</span></td><td><span class="pill yes">Yes</span></td><td><span class="pill no">No</span></td></tr>
+        <tr><td><strong>Soft Update</strong></td><td>App + Backend</td><td><span class="pill maybe">Optional</span></td><td><span class="pill maybe">Optional</span></td><td><span class="pill yes">Yes</span></td></tr>
+        <tr><td><strong>Remote Update</strong></td><td>Backend only</td><td><span class="pill no">No</span></td><td><span class="pill yes">Yes</span></td><td><span class="pill no">No</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- CARD 1 -->
+  <div class="update-card fade-in">
+    <div class="card-header">
+      <div class="card-num num-purple">1</div>
+      <div class="card-title">Auto Update — Play Store Controlled</div>
+      <span class="card-badge badge-passive">Passive</span>
+    </div>
+    <div class="card-body">
+      <p>This is the default mechanism. When you publish a new APK or AAB to the Play Store, Google's infrastructure handles propagation to devices. Updates happen silently in the background — typically over WiFi, when the device is idle and charging.</p>
+      <div class="callout amber"><strong>The illusion of control:</strong> You have zero control over update timing. A user who installed your app yesterday may still be running v1.0 three weeks from now — and there's nothing you can do about it.</div>
+      <h3>When this is sufficient</h3>
+      <p>Auto update alone is fine for minor UI polish, non-breaking copy changes, and cosmetic fixes where there's no urgency and your backend remains backward-compatible across all live versions.</p>
+      <div class="callout danger"><strong>Never rely on auto update for API migrations, security patches, or anything that requires coordination between your app version and your backend version.</strong></div>
+    </div>
+  </div>
+
+  <!-- CARD 2 -->
+  <div class="update-card fade-in">
+    <div class="card-header">
+      <div class="card-num num-coral">2</div>
+      <div class="card-title">Force Update — Blocking the User</div>
+      <span class="card-badge badge-active">Active / Blocking</span>
+    </div>
+    <div class="card-body">
+      <p>Force update is a gate: the app launches, checks the installed version against the server's minimum supported version, and if the user is below that threshold — they see a hard wall. No dismissal. No "later." Update or leave.</p>
+      <div class="callout danger"><strong>Common misconception:</strong> "Force update means Play Store auto-updates the app." This is completely wrong. Force update is an <em>application-level decision</em> — the app itself blocks access using data from your backend.</div>
+      <h3>Backend contract</h3>
+<pre><span class="cm">// Response from your /config or /version-check endpoint</span>
+{
+  <span class="key">"min_supported_version"</span>: <span class="num">5</span>,
+  <span class="key">"latest_version"</span>: <span class="num">8</span>,
+  <span class="key">"force_update"</span>: <span class="kw">true</span>,
+  <span class="key">"update_url"</span>: <span class="str">"https://play.google.com/store/apps/details?id=com.yourapp"</span>
+}</pre>
+      <h3>Kotlin implementation</h3>
+<pre><span class="kw">data class</span> <span class="fn">VersionConfig</span>(
+    <span class="kw">val</span> minSupportedVersion: <span class="fn">Int</span>,
+    <span class="kw">val</span> latestVersion: <span class="fn">Int</span>,
+    <span class="kw">val</span> forceUpdate: <span class="fn">Boolean</span>,
+    <span class="kw">val</span> updateUrl: <span class="fn">String</span>
+)
+
+<span class="kw">fun</span> <span class="fn">checkUpdateAction</span>(config: <span class="fn">VersionConfig</span>, current: <span class="fn">Int</span>): <span class="fn">UpdateAction</span> {
+    <span class="kw">return when</span> {
+        current &lt; config.minSupportedVersion -&gt; <span class="fn">UpdateAction.ForceUpdate</span>(config.updateUrl)
+        current &lt; config.latestVersion       -&gt; <span class="fn">UpdateAction.SoftUpdate</span>(config.updateUrl)
+        <span class="kw">else</span>                                 -&gt; <span class="fn">UpdateAction.None</span>
+    }
+}
+
+<span class="kw">sealed class</span> <span class="fn">UpdateAction</span> {
+    <span class="kw">data class</span> <span class="fn">ForceUpdate</span>(<span class="kw">val</span> url: <span class="fn">String</span>) : <span class="fn">UpdateAction</span>()
+    <span class="kw">data class</span> <span class="fn">SoftUpdate</span>(<span class="kw">val</span> url: <span class="fn">String</span>)  : <span class="fn">UpdateAction</span>()
+    <span class="kw">object</span> <span class="fn">None</span>                              : <span class="fn">UpdateAction</span>()
+}</pre>
+      <h3>When to force update</h3>
+      <ul>
+        <li>Breaking API changes where the old client sends requests your server no longer understands</li>
+        <li>Discovered security vulnerabilities in the app binary or authentication flow</li>
+        <li>Critical crashes affecting the majority of users on a specific version</li>
+        <li>Regulatory or compliance requirements (e.g. privacy policy updates requiring consent)</li>
+      </ul>
+      <div class="callout amber"><strong>UX warning:</strong> Force update is a blunt instrument. Overuse it and users will uninstall rather than update. Keep <code>min_supported_version</code> well behind <code>latest_version</code> to give users a reasonable window.</div>
+    </div>
+  </div>
+
+  <!-- CARD 3 -->
+  <div class="update-card fade-in">
+    <div class="card-header">
+      <div class="card-num num-teal">3</div>
+      <div class="card-title">Soft Update — The Polite Nudge</div>
+      <span class="card-badge badge-active">Active / Non-blocking</span>
+    </div>
+    <div class="card-body">
+      <p>Soft update presents a dialog: "A new version is available." The user gets two choices — update now, or dismiss and continue. No blocking. No forced redirect.</p>
+      <div class="callout danger"><strong>Common misconception:</strong> "Soft update is just Play Store background updates." No — it's a UI prompt that you build and control. Play Store is only where the download goes.</div>
+      <h3>Kotlin — ViewModel pattern</h3>
+<pre><span class="kw">class</span> <span class="fn">SplashViewModel</span>(
+    <span class="kw">private val</span> versionRepo: <span class="fn">VersionRepository</span>
+) : <span class="fn">ViewModel</span>() {
+
+    <span class="kw">private val</span> _action = <span class="fn">MutableStateFlow</span>&lt;<span class="fn">UpdateAction</span>&gt;(<span class="fn">UpdateAction.None</span>)
+    <span class="kw">val</span> action: <span class="fn">StateFlow</span>&lt;<span class="fn">UpdateAction</span>&gt; = _action
+
+    <span class="kw">fun</span> <span class="fn">checkVersion</span>() {
+        viewModelScope.<span class="fn">launch</span> {
+            <span class="kw">val</span> config  = versionRepo.<span class="fn">fetchVersionConfig</span>()
+            <span class="kw">val</span> current = BuildConfig.VERSION_CODE
+            _action.value = <span class="fn">checkUpdateAction</span>(config, current)
+        }
+    }
+}
+
+<span class="cm">// In your Fragment / Composable:</span>
+viewModel.action.<span class="fn">collect</span> { action -&gt;
+    <span class="kw">when</span> (action) {
+        <span class="kw">is</span> UpdateAction.SoftUpdate  -&gt; <span class="fn">showSoftUpdateDialog</span>(action.url)
+        <span class="kw">is</span> UpdateAction.ForceUpdate -&gt; <span class="fn">showForceUpdateScreen</span>(action.url)
+        <span class="kw">is</span> UpdateAction.None        -&gt; <span class="fn">proceedToHome</span>()
+    }
+}</pre>
+      <h3>Soft vs Force — at a glance</h3>
+      <div class="table-wrap">
+        <table class="diff-table">
+          <thead><tr><th>Dimension</th><th>Soft Update</th><th>Force Update</th></tr></thead>
+          <tbody>
+            <tr><td>Blocks app access</td><td><span class="pill no">No</span></td><td><span class="pill yes">Yes</span></td></tr>
+            <tr><td>User can dismiss</td><td><span class="pill yes">Yes</span></td><td><span class="pill no">No</span></td></tr>
+            <tr><td>UX disruption</td><td>Low</td><td>High</td></tr>
+            <tr><td>Use for</td><td>New features, perf</td><td>Breaking changes, CVEs</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- CARD 4 -->
+  <div class="update-card fade-in">
+    <div class="card-header">
+      <div class="card-num num-blue">4</div>
+      <div class="card-title">Remote / Backend Update — The Real Magic</div>
+      <span class="card-badge badge-remote">No Store Needed</span>
+    </div>
+    <div class="card-body">
+      <p>This is what happens when you open Instagram and the layout has subtly changed — but you didn't update the app. The binary is the same. The behavior changed because the <em>configuration</em> changed.</p>
+      <h3>Configuration contract</h3>
+<pre>{
+  <span class="key">"show_new_homepage"</span>: <span class="kw">true</span>,
+  <span class="key">"banner_text"</span>: <span class="str">"Flash Sale — 24 hours only"</span>,
+  <span class="key">"enable_dark_checkout"</span>: <span class="kw">false</span>,
+  <span class="key">"ab_variant"</span>: <span class="str">"B"</span>,
+  <span class="key">"max_retry_count"</span>: <span class="num">3</span>
+}</pre>
+      <h3>Kotlin — consuming remote config</h3>
+<pre><span class="kw">class</span> <span class="fn">HomeViewModel</span>(
+    <span class="kw">private val</span> configRepo: <span class="fn">RemoteConfigRepository</span>
+) : <span class="fn">ViewModel</span>() {
+
+    <span class="kw">val</span> uiState = configRepo.<span class="fn">getConfig</span>()
+        .<span class="fn">map</span> { config -&gt;
+            <span class="fn">HomeUiState</span>(
+                useNewLayout = config.showNewHomepage,
+                bannerText   = config.bannerText.<span class="fn">takeIf</span> { it.<span class="fn">isNotBlank</span>() }
+            )
+        }
+        .<span class="fn">stateIn</span>(viewModelScope, SharingStarted.<span class="fn">WhileSubscribed</span>(), <span class="fn">HomeUiState</span>())
+}</pre>
+      <div class="callout success"><strong>Superpower:</strong> Remote config lets you roll back instantly. If a feature flag breaks production, flip it off — no Play Store submission, no waiting 24–48 hours for review.</div>
+      <div class="callout danger"><strong>Hard limit:</strong> Remote config only controls behavior that was already built into the binary. You cannot fix crashes with it. You cannot ship new screens. It only works for <em>pre-built flexibility</em>.</div>
+    </div>
+  </div>
+
+  <div class="divider fade-in"></div>
+
+  <h2 class="fade-in">Putting It All Together: A Real Scenario</h2>
+  <p class="fade-in">Here's how a mature Android team sequences these strategies across a single release cycle:</p>
+
+  <div class="timeline fade-in">
+    <div class="t-step">
+      <div class="t-dot blue"></div>
+      <div class="t-label blue">Step 1 — Minor UI tweak</div>
+      <div class="t-desc">Use <strong>Remote Config</strong>. Change button copy, adjust banner content, toggle a promo. Zero app update required. Instant rollout, instant rollback.</div>
+    </div>
+    <div class="t-step">
+      <div class="t-dot teal"></div>
+      <div class="t-label teal">Step 2 — New feature shipped</div>
+      <div class="t-desc">Use <strong>Soft Update</strong>. Upload a new build. Show a non-blocking dialog encouraging users to update and access the new feature.</div>
+    </div>
+    <div class="t-step">
+      <div class="t-dot coral"></div>
+      <div class="t-label coral">Step 3 — Breaking API migration</div>
+      <div class="t-desc">Use <strong>Force Update</strong>. Bump <code>min_supported_version</code> on the backend. Old clients hit the wall. New clients pass through.</div>
+    </div>
+    <div class="t-step">
+      <div class="t-dot purple"></div>
+      <div class="t-label purple">Step 4 — Background propagation</div>
+      <div class="t-desc"><strong>Auto Update</strong> handles the long tail. Users who didn't respond to the soft prompt eventually get updated by Play Store anyway.</div>
+    </div>
+  </div>
+
+  <h2 class="fade-in">The Mental Model</h2>
+  <p class="fade-in">Think of it as three layers of control, each with a different scope:</p>
+
+  <div class="model-grid fade-in">
+    <div class="model-card">
+      <div class="model-layer">Layer 1</div>
+      <div class="model-icon" style="background:rgba(167,139,250,0.12);">🏪</div>
+      <div class="model-title">Play Store</div>
+      <div class="model-sub">Auto Update — passive, long tail</div>
+    </div>
+    <div class="model-card">
+      <div class="model-icon" style="background:rgba(251,146,60,0.12); margin-top: 28px;">📱</div>
+      <div class="model-layer">Layer 2</div>
+      <div class="model-title">App Logic</div>
+      <div class="model-sub">Soft + Force Update — backend-driven gates</div>
+    </div>
+    <div class="model-card">
+      <div class="model-layer">Layer 3</div>
+      <div class="model-icon" style="background:rgba(45,212,191,0.12);">⚙️</div>
+      <div class="model-title">Backend Config</div>
+      <div class="model-sub">Remote Update — instant, no store</div>
+    </div>
+  </div>
+
+  <div class="pro-tips fade-in">
+    <h3>Production Tips</h3>
+    <div class="tip-row"><div class="tip-icon do">✓</div><div>Always maintain both <code>min_supported_version</code> and <code>latest_version</code> in your backend — they serve different purposes and should change independently.</div></div>
+    <div class="tip-row"><div class="tip-icon do">✓</div><div>Combine all three active strategies. Best-in-class apps layer remote config on top of soft/force update logic — they're not mutually exclusive.</div></div>
+    <div class="tip-row"><div class="tip-icon do">✓</div><div>Cache your version config locally with a short TTL. Don't block app launch on a network call — serve stale data while refreshing in the background.</div></div>
+    <div class="tip-row"><div class="tip-icon dont">✗</div><div>Don't rely on Play Store auto update as a deployment strategy. Users don't update apps on your timeline — they update on their own schedule, if at all.</div></div>
+    <div class="tip-row"><div class="tip-icon dont">✗</div><div>Don't overuse force updates. Each one is a friction event. Reserve them for genuinely breaking scenarios — not because a new feature looks nicer in v2.</div></div>
+  </div>
+
+  <div class="divider fade-in"></div>
+
+  <h2 class="fade-in">Conclusion</h2>
+  <p class="fade-in">Update strategy is infrastructure-level thinking — and it shapes how resilient your app is to change.</p>
+
+  <div class="conclusion-box fade-in">
+    <div class="c-row"><div class="c-dot purple"></div><div class="c-term">Auto Update</div><div class="c-def">Play Store handles it. You have no control over timing or adoption speed.</div></div>
+    <div class="c-row"><div class="c-dot coral"></div><div class="c-term">Force Update</div><div class="c-def">Your app blocks access until the user installs a newer version from the store.</div></div>
+    <div class="c-row"><div class="c-dot teal"></div><div class="c-term">Soft Update</div><div class="c-def">Your app suggests an update but lets the user decide whether and when to act.</div></div>
+    <div class="c-row"><div class="c-dot blue"></div><div class="c-term">Remote Update</div><div class="c-def">Your backend changes app behavior instantly — no binary release, no Play Store.</div></div>
+  </div>
+
+  <p class="fade-in">Understanding these four layers — and when to reach for each one — is what separates developers who <em>ship updates</em> from developers who <em>manage versions</em>. The best Android teams use all four, deliberately, in combination.</p>
+
+  <div class="blog-footer">As seen in production at GPay, Instagram, Zomato, and most apps with millions of MAUs.</div>
+</div>
+
+<script>
+  // Progress bar
+  window.addEventListener('scroll', () => {
+    const doc = document.documentElement;
+    const scrolled = doc.scrollTop / (doc.scrollHeight - doc.clientHeight) * 100;
+    document.getElementById('progress').style.width = scrolled + '%';
+  });
+
+  // Fade-in on scroll
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); } });
+  }, { threshold: 0.1 });
+
+  document.querySelectorAll('.fade-in').forEach(el => observer.observe(el));
+</script>
+</body>
+</html>
